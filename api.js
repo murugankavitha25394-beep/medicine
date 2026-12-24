@@ -13,14 +13,14 @@ export function setCsrfToken(tok) {
 }
 
 export function getCsrfToken() {
-  return readCookie('mv_csrf_admin') || inMemoryCsrf;
+  return readCookie('mv_csrf_user') || inMemoryCsrf;
 }
 
 export async function apiFetch(path, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
   const headers = {
     'Content-Type': 'application/json',
-    'X-MediVault-Portal': 'admin',
+    'X-MediVault-Portal': 'user',
     ...(options.headers || {}),
   };
 
@@ -34,7 +34,7 @@ export async function apiFetch(path, options = {}) {
     response = await fetch(`${API_BASE}${path}`, {
       ...options,
       method,
-      credentials: 'include',
+      credentials: 'include', // HTTP-only session cookie
       headers,
     });
   } catch {
@@ -44,7 +44,9 @@ export async function apiFetch(path, options = {}) {
   }
 
   const data = await response.json().catch(() => ({}));
-  if (data && data.csrf_token) setCsrfToken(data.csrf_token);
+  if (data && data.csrf_token) {
+    setCsrfToken(data.csrf_token);
+  }
 
   if (!response.ok) {
     const msg =
@@ -66,7 +68,10 @@ export async function checkBackendHealth() {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 5000);
     try {
-      const res = await fetch(`${API_BASE}/health`, { method: 'GET', signal: ctrl.signal });
+      const res = await fetch(`${API_BASE}/health`, {
+        method: 'GET',
+        signal: ctrl.signal,
+      });
       if (!res.ok) return { ok: false };
       const data = await res.json();
       return { ok: data.status === 'ok' && data.database === 'connected', data };
@@ -95,13 +100,3 @@ export function getPasswordStrength(password) {
   else if (score === 5) { label = 'Strong'; color = '#16a34a'; }
   return { checks, score, label, color, percent: (score / 5) * 100 };
 }
-
-export const ORDER_STATUSES = [
-  'Pending',
-  'Confirmed',
-  'Processing',
-  'Shipped',
-  'Out for Delivery',
-  'Completed',
-  'Cancelled',
-];
